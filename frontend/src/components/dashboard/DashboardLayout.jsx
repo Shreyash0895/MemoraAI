@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import ErrorBoundary from "../ErrorBoundary.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useData } from "../../context/DataContext.jsx";
 import { GridIcon, BellIcon, PillIcon, PinIcon, ChartIcon, LogoutIcon, BatteryIcon, GearIcon, UsersIcon } from "../Icons.jsx";
@@ -18,6 +19,7 @@ export default function DashboardLayout() {
   const { user, logout } = useAuth();
   const { patient, outside, battery, openAlerts, toast, dismissToast } = useData();
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     if (!toast) return;
@@ -59,7 +61,7 @@ export default function DashboardLayout() {
             <button className="dbtn" onClick={async () => { await logout(); navigate("/login"); }}><LogoutIcon />Sign out</button>
           </div>
         </header>
-        <main className="content"><Outlet /></main>
+        <main className="content"><ErrorBoundary resetKey={location.pathname}><Outlet /></ErrorBoundary></main>
       </div>
 
       {toast && (

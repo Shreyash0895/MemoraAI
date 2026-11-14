@@ -148,8 +148,9 @@ export function DataProvider({ children }) {
     alerts: snap.alerts,
     activity: snap.activity,
     lastRecognition: snap.lastRecognition ?? null,
-    companion: snap.companion,
-    calm: snap.calm,
+    // Safe defaults, so an out-of-date backend (one that doesn't send these yet) can't crash the page
+    companion: snap.companion ?? { phone: "", options: { meds: true, person: true, home: true, help: true, calm: false, stretch: false }, calmMessage: "", screens: [], codeExpiresAt: null },
+    calm: snap.calm ?? { enabled: false, offerActive: false, recent: [] },
     // a medicine counts as taken if it was marked taken today
     medicines: snap.medicines.map((m) => ({ ...m, status: sameDay(m.takenAt) ? "taken" : "pending" })),
     openAlerts: snap.alerts.filter((a) => a.status !== "resolved").length,

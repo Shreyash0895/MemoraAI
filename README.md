@@ -16,11 +16,13 @@ MemoraAI is a wearable badge plus a caregiver web app. The badge recognizes fami
 - [Face recognition](#face-recognition)
 - [Alerts and monitoring](#alerts-and-monitoring)
 - [Patient screen](#patient-screen-companion-mode)
+- [Calming assistance](#calming-assistance)
 - [Badge API](#badge-api)
 - [Project structure](#project-structure)
 - [Configuration](#configuration)
 - [Database](#database)
 - [Security](#security)
+- [Google Maps](#google-maps)
 - [Development tips](#development-tips)
 - [Troubleshooting](#troubleshooting)
 - [Known limits and roadmap](#known-limits-and-roadmap)
@@ -35,6 +37,7 @@ MemoraAI is a wearable badge plus a caregiver web app. The badge recognizes fami
 | Medicines | Schedule, mark taken, missed-dose alerts in the patient's time zone |
 | Face recognition | Family and friends with photos. Strict matching. The badge gets a sentence to speak |
 | Patient screen | Date and time, medicines, who is here, "Take me home", "Call my caregiver", "I need help" |
+| Calming assistance | "I feel worried" button: guided breathing, loved ones, optional seated stretches. Tells the caregiver if they are still worried |
 | Badge API | Location, battery, SOS, camera frames and the medicine schedule, with a per-badge key |
 | Storage | SQLite in a Docker volume. Data survives restarts |
 
@@ -117,6 +120,7 @@ All rules run on the **server**, not in the browser, so alerts are created even 
 | SOS | Critical alert. Repeated presses within a minute are merged |
 | Missed medicine | One alert per dose per day, 30 minutes after its time in the patient's time zone, if it isn't marked taken. Doses added after their time today are skipped |
 | Unknown person | At most one alert every 5 minutes |
+| Needs comfort | High priority if the patient says they are still worried after a calming exercise (at most once per 15 minutes). Medium if they ask three times within 30 minutes (at most once per hour) |
 
 The dashboard refreshes every 4 seconds and shows a pop-up for new alerts. **Push, SMS and email notifications are not built yet**, so alerts are only seen while the dashboard is open.
 
@@ -129,6 +133,26 @@ A simple screen for the patient at `/companion`: a greeting, the date and a larg
 - **Caregiver control.** In Settings, choose which sections appear, and add a phone number for the "Call my caregiver" button. Switched-off sections are not sent to the screen at all.
 - **On a phone or tablet.** On the same Wi-Fi, open `http://<your-computer-ip>:5173/companion`. The dev server listens on your network for this (`host: true` in `frontend/vite.config.js`). Use a trusted network.
 
+## Calming assistance
+
+![How calming assistance works](docs/images/calming-flow.svg)
+
+If the patient feels worried or confused and no one is with them, they can press **I feel worried** on their screen. The screen says "You are safe", then guides **five slow breaths** (in for 4 seconds, out for 6) with a slowly growing circle and a soft spoken voice. Afterwards it asks how they feel and adapts:
+
+- **Calmer:** it is logged and they are done.
+- **About the same:** they can choose to breathe again, look at **people who care about them** (photos, names and notes from the People page), or do **gentle seated stretches** if the caregiver turned them on.
+- **Still worried:** the caregiver gets a high-priority alert, and a "Call my caregiver" button appears. Three requests within 30 minutes also alert the caregiver.
+
+The caregiver can also **offer a calming exercise remotely** from the Overview (the patient sees a gentle question and can say no), add **a personal message** that is shown and read at the end ("I love you. I'll be there soon."), and see recent sessions with how each ended.
+
+**How it is designed, and why**
+
+- **Scripted, not a chatbot.** Every word is fixed, reviewed wording that adapts to what the patient says. A free-form generated reply is unpredictable, and for someone with dementia that is a risk. It never says "calm down".
+- **Distress is not detected automatically.** It starts from the patient's button, a caregiver offer, or a badge call to `POST /api/device/distress`, which returns a spoken breathing script for the badge's speaker. Reading emotion reliably from voice or face is not something this prototype claims to do.
+- **Safe movement.** Stretches are seated only, off by default, and stop at any time. Turn them on only if the patient can move safely, and check with their doctor.
+- **Works offline.** The exercise opens at once and runs in the browser. Reporting how they feel is best effort. Sound can be switched off.
+- **A supportive tool, not treatment.** It does not replace a caregiver or medical care.
+
 ## Badge API
 
 The badge sends requests to `http://<computer-ip>:4000/api/device/...` with the header `X-Device-Key: <key from Settings>`. Limit: 120 requests per minute per key.
@@ -140,12 +164,79 @@ The badge sends requests to `http://<computer-ip>:4000/api/device/...` with the 
 | `POST /api/device/recognize` | raw JPEG or PNG bytes | Identifies the largest face. Returns `{ status, speech, person, score, logged }` |
 | `POST /api/device/face` | JSON `{ "recognized", "name", "relationship" }` | Logs a face the badge identified itself, or alerts on an unknown one |
 | `GET /api/device/schedule` | none | The medicine schedule, so the badge can speak reminders |
+| `POST /api/device/distress` | none | The badge heard distress. Starts a calming session and returns a spoken breathing `script` (steps of `say` and `pauseMs`) |
 
+```bash
+KEY=mk_your_key_here
 
+curl -X POST http://localhost:4000/api/device/telemetry \
+  -H "X-Device-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"lat": 18.5204, "lng": 73.8567, "battery": 80}'
+
+curl -X POST http://localhost:4000/api/device/sos -H "X-Device-Key: $KEY"
+
+curl -X POST http://localhost:4000/api/device/recognize \
+  -H "X-Device-Key: $KEY" -H "Content-Type: image/jpeg" --data-binary @frame.jpg
+
+curl http://localhost:4000/api/device/schedule -H "X-Device-Key: $KEY"
+```
 
 The default home location is a placeholder in Pune. Set the real one in Settings first, or the safe-zone check will compare against the wrong place.
 
+## Project structure
 
+```
+MemoraAI/
+├── docker-compose.yml          # api + face containers, SQLite volume
+├── docker-compose.watch.yml    # optional dev mode: no rebuild after code changes
+├── .env.example                # JWT_SECRET, SEED_DEMO, MATCH_THRESHOLD
+├── docs/images/                # diagrams used in this README (SVG, plus PNG copies)
+│
+├── frontend/                   # React + Vite web app (port 5173)
+│   ├── index.html, package.json, vite.config.js
+│   └── src/
+│       ├── App.jsx, main.jsx                 # routes and entry point
+│       ├── pages/                            # SignIn, Register, ResetPassword, Companion
+│       │   └── dashboard/                    # Overview, Alerts, Medicines, People, Location, Analytics, Settings
+│       ├── components/                       # forms, layout, components/dashboard/* (map, charts, person form...), components/companion/CalmFlow.jsx
+│       ├── context/                          # AuthContext (session), DataContext (dashboard data, refreshes every 4 s)
+│       ├── services/                         # api.js, authService.js, dashboardService.js
+│       ├── utils/                            # validators, formatting, image resizing, speech
+│       └── styles/                           # global.css, dashboard.css, companion.css
+│
+├── server/                     # Node.js + Express API with SQLite (port 4000)
+│   ├── Dockerfile, package.json
+│   └── src/
+│       ├── index.js            # starts the server, mounts routes, error handling
+│       ├── db.js               # tables and migrations
+│       ├── auth.js             # register, login, sessions
+│       ├── dashboard.js        # dashboard data, medicines, alerts, settings, demo simulator
+│       ├── device.js           # badge endpoints
+│       ├── core.js, geo.js     # safe-zone, battery and SOS rules, distance maths
+│       ├── monitor.js, time.js # every-minute jobs (missed medicines, photo checks), time zones
+│       ├── people.js, peopleStore.js        # family and friends, photos
+│       ├── recognition.js      # matching, cooldowns, spoken sentences
+│       ├── companion.js, companionStore.js  # patient screen pairing and data
+│       ├── calmStore.js        # calming sessions, escalation rules, breathing script
+│       └── seed.js, errors.js
+│
+└── face/                       # Python face service (port 8000)
+    ├── Dockerfile, requirements.txt
+    ├── app.py                  # photo in, face fingerprints out
+    └── selftest.py
+```
+
+## Configuration
+
+Set in `.env` (copy from `.env.example`). Docker Compose reads it automatically.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `JWT_SECRET` | none, required | Signs login sessions. Use a long random value (`openssl rand -hex 32`). The API refuses to start without it |
+| `SEED_DEMO` | `true` | Creates the demo caregiver and starter data on first start. Set `false` for a real deployment |
+| `MATCH_THRESHOLD` | `0.45` | Face similarity needed for a match. Higher is stricter |
+
+Also set in `docker-compose.yml`: `COOKIE_SECURE` (set to `"true"` once the site is served over HTTPS) and `FACE_URL`.
 
 ## Database
 
@@ -154,13 +245,14 @@ SQLite lives in the Docker volume `memoraai-data` (file `/data/memoraai.db` in t
 | Table | Holds |
 |---|---|
 | `users` | Caregiver accounts and the patient's name. Password hashes only |
-| `settings` | Home location, radius, time zone, patient-screen options, alert state |
+| `settings` | Home location, radius, time zone, patient-screen and calming options, alert state |
 | `devices` | The badge: hash of its key, last seen, battery |
 | `medicines`, `medicine_logs`, `medicine_alerts` | Schedule, each dose marked taken (by caregiver or patient), one missed-dose alert per day |
 | `alerts` | All alerts with severity and status |
 | `locations` | GPS history (latest 2000 points per caregiver) |
 | `activity` | The dashboard timeline |
 | `people`, `person_photos` | Family and friends, and up to 5 photos each with a face fingerprint |
+| `calm_sessions` | Each calming exercise: who started it, when, and how the patient felt afterwards |
 | `recognitions` | Every face the badge recognized or didn't, with score and time |
 | `companion_sessions`, `pair_codes` | Paired patient screens (hashed tokens) and short-lived pairing codes |
 
@@ -184,6 +276,16 @@ docker compose start api
 
 **Before using it for real:** serve everything over HTTPS and set `COOKIE_SECURE` to `"true"`, set `SEED_DEMO=false`, use a strong `JWT_SECRET`, and back up the volume.
 
+## Google Maps
+
+The Overview and Location pages show a real Google map: the safe zone as a circle, home, the patient's position and their trail. Without a key the app shows a simple built-in map, so nothing breaks.
+
+1. In Google Cloud, turn on billing, enable **Maps JavaScript API**, and create an API key. Restrict it to **Websites** (`http://localhost:5173/*`, plus `http://<your-computer-ip>:5173/*` if you use a phone) and to the **Maps JavaScript API**.
+2. Copy `frontend/.env.example` to `frontend/.env` and paste the key after `VITE_GOOGLE_MAPS_API_KEY=`.
+3. Restart `npm run dev`. Vite only reads `.env` when it starts.
+
+If Google rejects the key, the page falls back to the simple map and says why. The key is visible in the browser, which is normal for Maps, so restrict it as above and never commit `.env`.
+
 ## Development tips
 
 **No rebuild after every change.** Backend and face-service code changes are copied into the running containers, which restart automatically:
@@ -206,10 +308,24 @@ This needs Docker Compose 2.22 or newer (`docker compose version`). Changes to `
 | "The face is too small" or "No face found" | Use a closer, front-facing photo with only that person in it |
 | A real person scores below the threshold | Add more photos (3 to 5, different angles and light). Then, if needed, lower `MATCH_THRESHOLD` slightly |
 | The patient screen won't open on a phone | The phone must be on the same Wi-Fi. Use your computer's IP address (not `localhost`) and allow the connection in your firewall |
-| Port 4000, 5173 or 8000 already in use | Stop the other program using it, or change the port mapping in `docker-compose.yml` |
+| Blank page and "Failed to load module script ... MIME type text/html" | The frontend server is running in the wrong folder, or an old one is still using port 5173. Stop it (`lsof -ti :5173 \| xargs kill`), then run `npm run dev` from inside `frontend/` and open the exact address it prints |
+| Port 4000, 5173 or 8000 already in use | Stop the other program using it, or change the port mapping in `docker-compose.yml`. The frontend now refuses to start on another port, so you always know which one you are using |
 
+## Known limits and roadmap
 
+**Done:** accounts, dashboard, safe zone and alerts on the server, medicines, family and friends with face recognition, patient screen, calming assistance, Google Maps, badge API.
+
+**Not built yet:**
+
+- [ ] Push, SMS or email notifications (so alerts reach the caregiver when the dashboard is closed)
+- [ ] Real analytics. The weekly charts on the Analytics page still use sample numbers. The data to compute them (medicine logs, recognitions, locations) is already stored
+- [ ] ESP32 firmware that calls the badge API. The demo controls simulate the badge for now
+- [ ] Automatic detection of distress (for example from voice phrases or a heart-rate sensor on the badge). Today calming starts from the patient, a caregiver offer, or a badge call
+- [ ] Password reset emails (the form validates but doesn't send anything)
+- [ ] Automated tests in the repository
 
 **Good to know:** the face service needs about 40 MB of model files, downloaded when the image is built. Face matching quality depends on photo quality, so add several clear photos per person.
 
 ---
+
+*MemoraAI: AI-Driven Cognitive Assistance System for Alzheimer's Patients. Group ECE-13, Modern College of Engineering, Pune.*
