@@ -1,9 +1,4 @@
-/*
- * Loads the Google Maps JavaScript API once, with the "marker" library (needed for advanced markers).
- * Resolves with { maps, AdvancedMarkerElement }.
- * Google calls window.gm_authFailure when it rejects the key (wrong key, billing off, API not
- * enabled, website not allowed). We remember that and announce it so the map can fall back.
- */
+
 export const AUTH_FAILURE_EVENT = "gmaps-auth-failure";
 
 let loading = null;
