@@ -1,49 +1,33 @@
+/** Shrinks a photo to at most `maxSide` pixels and returns a JPEG Blob (keeps uploads small). */
+export async function prepareImage(file, maxSide = 800, quality = 0.85) {
+  const unreadable = () => new Error(`“${file.name}” couldn’t be read. Use a JPG or PNG photo.`);
+  if (!file.type.startsWith("image/")) throw new Error(`“${file.name}” isn’t an image.`);
 
-export const AUTH_FAILURE_EVENT = "gmaps-auth-failure";
-
-let loading = null;
-let rejected = false;
-
-export const authFailed = () => rejected;
-
-export function loadGoogleMaps(apiKey) {
-  if (loading) return loading;
-
-  // Already on the page (for example after a hot reload): reuse it instead of adding a second script
-  if (window.google?.maps?.importLibrary) {
-    loading = window.google.maps.importLibrary("marker").then(({ AdvancedMarkerElement }) => ({
-      maps: window.google.maps,
-      AdvancedMarkerElement,
-    }));
-    return loading;
+  let source;
+  try {
+    source = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    try { source = await loadWithImgTag(file); } catch { throw unreadable(); }
   }
 
-  loading = new Promise((resolve, reject) => {
-    window.gm_authFailure = () => {
-      rejected = true;
-      window.dispatchEvent(new Event(AUTH_FAILURE_EVENT));
-    };
-    window.__memoraMapsReady = async () => {
-      try {
-        const { AdvancedMarkerElement } = await window.google.maps.importLibrary("marker");
-        resolve({ maps: window.google.maps, AdvancedMarkerElement });
-      } catch (e) {
-        loading = null;
-        reject(e);
-      }
-    };
+  const scale = Math.min(1, maxSide / Math.max(source.width, source.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(source.width * scale));
+  canvas.height = Math.max(1, Math.round(source.height * scale));
+  canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+  if (typeof source.close === "function") source.close();
 
-    const script = document.createElement("script");
-    script.src =
-      `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}` +
-      `&v=weekly&libraries=marker&callback=__memoraMapsReady`;
-    script.async = true;
-    script.onerror = () => {
-      loading = null;
-      script.remove();
-      reject(new Error("The Google Maps script could not be loaded."));
-    };
-    document.head.appendChild(script);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+  if (!blob) throw unreadable();
+  return blob;
+}
+
+function loadWithImgTag(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("unreadable")); };
+    img.src = url;
   });
-  return loading;
 }
