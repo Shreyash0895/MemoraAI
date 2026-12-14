@@ -198,3 +198,14 @@ input[type=file]::file-selector-button{font:inherit;font-weight:600;margin-right
 .screens small,.optlist small{display:block;color:var(--muted)}
 .optlist li{padding:8px 0}
 .optlist .check{align-items:flex-start}
+
+/* ---- daily plan (caregiver) ---- */
+.field select{width:100%;height:48px;padding:0 12px;font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:10px}
+.field input[type=date]{width:100%;height:48px;padding:0 14px;font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:10px}
+.plan-list{list-style:none;margin:0;padding:0}
+.plan-list li{display:grid;grid-template-columns:96px minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.plan-list li:first-child{border-top:0}
+.plan-list .when{font-weight:700;font-variant-numeric:tabular-nums}
+.plan-list small{display:block;color:var(--muted)}
+.plan-group{font-size:.82rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:18px 0 4px}
+@media (max-width:640px){.plan-list li{grid-template-columns:1fr auto}.plan-list .when{grid-column:1/-1}}

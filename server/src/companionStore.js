@@ -9,6 +9,7 @@ import { HttpError } from "./errors.js";
 import { getSettings, logActivity, raiseSOS } from "./core.js";
 import { localClock } from "./time.js";
 import { calmForPatient } from "./calmStore.js";
+import { getDailyMessage, planForToday } from "./planStore.js";
 
 export const CODE_TTL_MS = 10 * 60 * 1000;
 export const MAX_SCREENS = 5;
@@ -114,7 +115,7 @@ const MED_SQL = `SELECT m.id, m.name, m.dose, m.time,
 export function todayPayload(userId, now = Date.now()) {
   const s = getSettings(userId);
   const clock = localClock(s.timezone, now);
-  const patient = db.prepare("SELECT patient_name FROM users WHERE id = ?").get(userId);
+  const patient = db.prepare("SELECT name, patient_name FROM users WHERE id = ?").get(userId);
 
   const medicines = s.c_meds
     ? db.prepare(MED_SQL).all(userId).map((m) => {
@@ -138,8 +139,20 @@ export function todayPayload(userId, now = Date.now()) {
     }
   }
 
+  // Everyone the patient knows, so they can see "who is who" even when nobody is visiting
+  const family = s.c_person
+    ? db.prepare(`SELECT p.id, p.name, p.relationship, p.notes,
+                         EXISTS (SELECT 1 FROM person_photos ph WHERE ph.person_id = p.id) AS hasPhoto
+                  FROM people p WHERE p.user_id = ? ORDER BY p.name COLLATE NOCASE LIMIT 12`)
+        .all(userId).map((f) => ({ ...f, hasPhoto: !!f.hasPhoto }))
+    : [];
+
   return {
     patientName: patient.patient_name,
+    caregiverName: String(patient.name || "").trim().split(/\s+/)[0] || null,
+    message: getDailyMessage(userId, now),
+    plan: planForToday(userId, now),
+    family,
     now,
     options: { meds: !!s.c_meds, person: !!s.c_person, home: !!s.c_home, help: !!s.c_help },
     calm: calmForPatient(userId, now),

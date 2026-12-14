@@ -147,6 +147,20 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_calm_user ON calm_sessions(user_id, started_at DESC);
 
+  -- The patient's daily plan: meals, walks, visits and appointments
+  CREATE TABLE IF NOT EXISTS routines (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title      TEXT NOT NULL,
+    time       TEXT NOT NULL,                 -- "HH:MM"
+    kind       TEXT NOT NULL DEFAULT 'other', -- meal | activity | visit | appointment | other
+    repeats    TEXT NOT NULL DEFAULT 'daily', -- daily | once
+    date       TEXT,                          -- "YYYY-MM-DD" in the patient's time zone, when repeats = once
+    note       TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_routines_user ON routines(user_id);
+
   CREATE INDEX IF NOT EXISTS idx_companion_user ON companion_sessions(user_id);
   CREATE INDEX IF NOT EXISTS idx_medicines_user ON medicines(user_id);
   CREATE INDEX IF NOT EXISTS idx_alerts_user    ON alerts(user_id, created_at DESC);
@@ -173,6 +187,8 @@ addColumn("settings", "c_calm", "INTEGER NOT NULL DEFAULT 1");          // "I fe
 addColumn("settings", "c_stretch", "INTEGER NOT NULL DEFAULT 0");       // seated stretches: off until the caregiver agrees
 addColumn("settings", "calm_message", "TEXT NOT NULL DEFAULT ''");      // caregiver's own comforting message
 addColumn("settings", "calm_offer_until", "INTEGER NOT NULL DEFAULT 0"); // caregiver offered an exercise remotely
+addColumn("settings", "daily_message", "TEXT NOT NULL DEFAULT ''");      // caregiver's note for today, shown on the patient screen
+addColumn("settings", "daily_message_at", "INTEGER NOT NULL DEFAULT 0");
 addColumn("medicine_logs", "source", "TEXT NOT NULL DEFAULT 'caregiver'"); // caregiver | patient
 
 export const publicUser = (row) => ({

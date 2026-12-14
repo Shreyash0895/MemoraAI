@@ -14,6 +14,7 @@ import Analytics from "./pages/dashboard/Analytics.jsx";
 import Settings from "./pages/dashboard/Settings.jsx";
 import Companion from "./pages/Companion.jsx";
 import People from "./pages/dashboard/People.jsx";
+import Plan from "./pages/dashboard/Plan.jsx";
 
 export default function App() {
   return (
@@ -37,6 +38,7 @@ export default function App() {
         <Route index element={<Overview />} />
         <Route path="alerts" element={<Alerts />} />
         <Route path="medicines" element={<Medicines />} />
+        <Route path="plan" element={<Plan />} />
         <Route path="people" element={<People />} />
         <Route path="location" element={<Location />} />
         <Route path="analytics" element={<Analytics />} />

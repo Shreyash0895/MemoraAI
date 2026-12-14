@@ -3,12 +3,13 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import ErrorBoundary from "../ErrorBoundary.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useData } from "../../context/DataContext.jsx";
-import { GridIcon, BellIcon, PillIcon, PinIcon, ChartIcon, LogoutIcon, BatteryIcon, GearIcon, UsersIcon } from "../Icons.jsx";
+import { GridIcon, BellIcon, PillIcon, PinIcon, ChartIcon, LogoutIcon, BatteryIcon, GearIcon, UsersIcon, CalendarIcon } from "../Icons.jsx";
 
 const NAV = [
   { to: "/dashboard", label: "Overview", icon: <GridIcon />, end: true },
   { to: "/dashboard/alerts", label: "Alerts", icon: <BellIcon />, badge: true },
   { to: "/dashboard/medicines", label: "Medicines", icon: <PillIcon /> },
+  { to: "/dashboard/plan", label: "Daily plan", icon: <CalendarIcon /> },
   { to: "/dashboard/people", label: "People", icon: <UsersIcon /> },
   { to: "/dashboard/location", label: "Location", icon: <PinIcon /> },
   { to: "/dashboard/analytics", label: "Analytics", icon: <ChartIcon /> },

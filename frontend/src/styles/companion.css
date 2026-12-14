@@ -71,3 +71,29 @@
 .cp-stretch{font-size:1.7rem;font-weight:600}
 .cp-fine{font-size:1.05rem;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){.cp-breath{transition:none!important}}
+
+/* ---- patient dashboard: message, what's next, my day, my people ---- */
+.cp h3{font-size:1.25rem;margin:20px 0 6px;color:var(--muted)}
+.cp-message{border-color:var(--violet);background:color-mix(in srgb,var(--violet) 8%,var(--surface))}
+.cp-message p{font-size:1.7rem;font-weight:600;line-height:1.35}
+.cp-next{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 10%,var(--surface));text-align:center}
+.cp-next-label{font-size:1.1rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--teal)}
+.cp-next-text{font-family:Newsreader,Georgia,serif;font-size:2.4rem;font-weight:600;line-height:1.15;margin:2px 0}
+.cp-plan{list-style:none;margin:0;padding:0}
+.cp-plan li{display:flex;gap:16px;align-items:flex-start;padding:12px 0;border-top:2px solid var(--line)}
+.cp-plan li:first-child{border-top:0;padding-top:0}
+.cp-plan-time{flex:none;width:92px;font-weight:700;font-variant-numeric:tabular-nums}
+.cp-plan li>div{flex:1;min-width:0}
+.cp-plan strong{display:block;font-size:1.5rem}
+.cp-plan small{display:block;color:var(--muted);font-size:1.05rem}
+.cp-plan-earlier{opacity:.55}
+.cp-plan-now strong{color:var(--teal)}
+.cp-tag{flex:none;align-self:center;font-weight:700;font-size:1rem;padding:4px 14px;border-radius:99px;background:var(--teal);color:var(--on-teal)}
+.cp-tag.soft{background:color-mix(in srgb,var(--teal) 16%,transparent);color:var(--ink)}
+.cp-people{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:20px}
+.cp-people li{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px}
+.cp-people img,.cp-initial{width:120px;height:120px;border-radius:50%;object-fit:cover;border:3px solid var(--line)}
+.cp-initial{display:grid;place-items:center;background:linear-gradient(135deg,#6D5BE0,#1B7B8A);color:#fff;font-size:2.6rem;font-weight:700;border-color:transparent}
+.cp-people strong{font-size:1.4rem}
+.cp-people span{color:var(--teal);font-weight:700}
+@media (max-width:520px){.cp-plan-time{width:78px}.cp-next-text{font-size:2rem}.cp-people img,.cp-initial{width:100px;height:100px}}

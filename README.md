@@ -36,7 +36,8 @@ MemoraAI is a wearable badge plus a caregiver web app. The badge recognizes fami
 | Safe zone | Home location and radius per caregiver. One alert when the patient leaves, checked on the server |
 | Medicines | Schedule, mark taken, missed-dose alerts in the patient's time zone |
 | Face recognition | Family and friends with photos. Strict matching. The badge gets a sentence to speak |
-| Patient screen | Date and time, medicines, who is here, "Take me home", "Call my caregiver", "I need help" |
+| Patient screen | A simple dashboard for the patient: date and time, what is next, my day, medicines, who is here, my people, a message from the caregiver, "Take me home", "Call", "I need help" |
+| Daily plan | The caregiver plans meals, walks, visits and appointments. They show on the patient screen and the badge can read them out |
 | Calming assistance | "I feel worried" button: guided breathing, loved ones, optional seated stretches. Tells the caregiver if they are still worried |
 | Badge API | Location, battery, SOS, camera frames and the medicine schedule, with a per-badge key |
 | Storage | SQLite in a Docker volume. Data survives restarts |
@@ -126,7 +127,16 @@ The dashboard refreshes every 4 seconds and shows a pop-up for new alerts. **Pus
 
 ## Patient screen (companion mode)
 
-A simple screen for the patient at `/companion`: a greeting, the date and a large clock, medicines to take, who is visiting, "Take me home" (walking directions in the maps app), "Call my caregiver", and "I need help". It uses large text, calm wording and no countdowns.
+A simple dashboard for the patient at `/companion`. It uses large text, calm wording and no countdowns. From top to bottom it shows:
+
+- **A greeting, the date and a large clock.** Helps them know when they are.
+- **A message from the caregiver** (if one is set in *Daily plan*). It disappears by itself after 18 hours so an old message never confuses.
+- **What is next.** One clear thing: a medicine that is due, otherwise what is happening now or next.
+- **My day.** Meals, walks, visits and appointments in time order. Things that were more than an hour ago fade, and anything coming up in the next week is listed under "Coming up".
+- **My medicines,** with an "I took it" button that can't record a dose twice.
+- **Who is here,** the last person the badge recognized, with photo and note.
+- **My people.** Photos, names and relationships of everyone the caregiver added, so they can see who is who at any time.
+- **Take me home, Call (by the caregiver's name), I feel worried, I need help.**
 
 - **Pairing.** The caregiver shows a 6-digit code in Settings. It works once and expires in 10 minutes. After entering it, the screen needs no login. The caregiver can disconnect any screen at any time.
 - **Safe by design.** The screen shows no alerts, settings, location history or analytics. It can only confirm a medicine and ask for help. A dose already taken today cannot be confirmed again, so there is no double dose. Repeated help presses within a minute send one alert. Patient confirmations appear in the timeline as "confirmed by patient".
@@ -163,7 +173,7 @@ The badge sends requests to `http://<computer-ip>:4000/api/device/...` with the 
 | `POST /api/device/sos` | none | Raises a critical SOS alert |
 | `POST /api/device/recognize` | raw JPEG or PNG bytes | Identifies the largest face. Returns `{ status, speech, person, score, logged }` |
 | `POST /api/device/face` | JSON `{ "recognized", "name", "relationship" }` | Logs a face the badge identified itself, or alerts on an unknown one |
-| `GET /api/device/schedule` | none | The medicine schedule, so the badge can speak reminders |
+| `GET /api/device/schedule` | none | The medicine schedule and today's plan (`routines`), so the badge can speak reminders |
 | `POST /api/device/distress` | none | The badge heard distress. Starts a calming session and returns a spoken breathing `script` (steps of `say` and `pauseMs`) |
 
 ```bash
@@ -218,6 +228,7 @@ MemoraAI/
 │       ├── recognition.js      # matching, cooldowns, spoken sentences
 │       ├── companion.js, companionStore.js  # patient screen pairing and data
 │       ├── calmStore.js        # calming sessions, escalation rules, breathing script
+│       ├── planStore.js        # daily plan, message for today
 │       └── seed.js, errors.js
 │
 └── face/                       # Python face service (port 8000)
@@ -247,6 +258,7 @@ SQLite lives in the Docker volume `memoraai-data` (file `/data/memoraai.db` in t
 | `users` | Caregiver accounts and the patient's name. Password hashes only |
 | `settings` | Home location, radius, time zone, patient-screen and calming options, alert state |
 | `devices` | The badge: hash of its key, last seen, battery |
+| `routines` | The daily plan: meals, walks, visits and appointments (every day, or one date) |
 | `medicines`, `medicine_logs`, `medicine_alerts` | Schedule, each dose marked taken (by caregiver or patient), one missed-dose alert per day |
 | `alerts` | All alerts with severity and status |
 | `locations` | GPS history (latest 2000 points per caregiver) |

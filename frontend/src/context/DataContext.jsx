@@ -151,6 +151,8 @@ export function DataProvider({ children }) {
     // Safe defaults, so an out-of-date backend (one that doesn't send these yet) can't crash the page
     companion: snap.companion ?? { phone: "", options: { meds: true, person: true, home: true, help: true, calm: false, stretch: false }, calmMessage: "", screens: [], codeExpiresAt: null },
     calm: snap.calm ?? { enabled: false, offerActive: false, recent: [] },
+    routines: snap.routines ?? [],
+    dailyMessage: snap.dailyMessage ?? { text: "", at: 0, active: false },
     // a medicine counts as taken if it was marked taken today
     medicines: snap.medicines.map((m) => ({ ...m, status: sameDay(m.takenAt) ? "taken" : "pending" })),
     openAlerts: snap.alerts.filter((a) => a.status !== "resolved").length,
@@ -163,6 +165,9 @@ export function DataProvider({ children }) {
     removeMedicine: mutate((id) => api.delete(`/medicines/${id}`)),
     saveSettings: mutate((values) => api.put("/settings", values), true),
     offerCalm: mutate(() => api.post("/calm/offer"), true),
+    addRoutine: mutate((r) => api.post("/routines", r), true),
+    removeRoutine: mutate((id) => api.delete(`/routines/${id}`)),
+    saveDailyMessage: mutate((message) => api.put("/plan/message", { message }), true),
     createPairCode: mutate(() => api.post("/pairing/code"), true),
     removeScreen: mutate((id) => api.delete(`/pairing/screens/${id}`)),
     saveCompanion: mutate((values) => api.put("/settings/companion", values), true),

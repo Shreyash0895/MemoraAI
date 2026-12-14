@@ -9,6 +9,7 @@ import { identify, recordRecognition } from "./recognition.js";
 import { sniffImage } from "./peopleStore.js";
 import { HttpError } from "./errors.js";
 import { calmScript, startCalm } from "./calmStore.js";
+import { planForToday } from "./planStore.js";
 
 export const hashKey = (key) => crypto.createHash("sha256").update(key).digest("hex");
 
@@ -89,6 +90,7 @@ deviceRouter.get("/device/schedule", (req, res) => {
   res.json({
     timezone: getSettings(uid).timezone,
     medicines: db.prepare("SELECT id, name, dose, time FROM medicines WHERE user_id = ? ORDER BY time, id").all(uid),
+    routines: planForToday(uid).items.map(({ id, title, time, kind }) => ({ id, title, time, kind })),
   });
 });
 

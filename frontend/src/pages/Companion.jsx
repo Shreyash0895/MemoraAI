@@ -9,6 +9,7 @@ import CalmFlow from "../components/companion/CalmFlow.jsx";
  */
 const POLL_MS = 15000;
 const greeting = (d) => { const h = d.getHours(); return h < 5 ? "Hello" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
+const dayLabel = (u) => (u.daysAhead === 1 ? "Tomorrow" : new Date(`${u.date}T00:00:00`).toLocaleDateString(undefined, { weekday: "long" }));
 const at12 = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`; };
 
 export default function Companion() {
@@ -65,6 +66,16 @@ export default function Companion() {
   const later = data.medicines.filter((m) => m.status === "later");
   const taken = data.medicines.filter((m) => m.status === "taken");
   const phoneHref = data.caregiverPhone ? `tel:${data.caregiverPhone.replace(/[^\d+]/g, "")}` : null;
+  const plan = data.plan ?? { items: [], upcoming: [] };
+  const family = data.family ?? [];
+  const planNow = plan.items.find((i) => i.status === "now");
+  const planNext = plan.items.find((i) => i.status === "next");
+  const callLabel = data.caregiverName ? `Call ${data.caregiverName}` : "Call my caregiver";
+  // One clear "what now": a medicine that is due, else what is happening now, else what is next
+  let nextUp = null;
+  if (due.length) nextUp = { label: "Next", text: `${due[0].name}, ${due[0].dose}`, sub: `Medicine at ${at12(due[0].time)}` };
+  else if (planNow) nextUp = { label: "Now", text: planNow.title, sub: at12(planNow.time) };
+  else if (planNext) nextUp = { label: "Next", text: planNext.title, sub: at12(planNext.time) };
   const mapsHref = data.home ? `https://www.google.com/maps/dir/?api=1&destination=${data.home.lat},${data.home.lng}&travelmode=walking` : null;
 
   return (
@@ -84,6 +95,56 @@ export default function Companion() {
             <button className="cp-btn big primary" onClick={() => { setOfferHidden(true); startCalm(); }}>Yes, let’s breathe</button>
             <button className="cp-btn big" onClick={() => setOfferHidden(true)}>Not now</button>
           </div>
+        </section>
+      )}
+
+      {data.message && (
+        <section className="cp-card cp-message" aria-label="A message for you">
+          <h2>A message{data.caregiverName ? ` from ${data.caregiverName}` : " for you"}</h2>
+          <p>{data.message}</p>
+        </section>
+      )}
+
+      {nextUp && (
+        <section className="cp-card cp-next" aria-label="What is next">
+          <p className="cp-next-label">{nextUp.label}</p>
+          <p className="cp-next-text">{nextUp.text}</p>
+          <p className="cp-muted">{nextUp.sub}</p>
+        </section>
+      )}
+
+      {(plan.items.length > 0 || plan.upcoming.length > 0) && (
+        <section className="cp-card" aria-labelledby="cp-day">
+          <h2 id="cp-day">My day</h2>
+          {plan.items.length > 0 && (
+            <ul className="cp-plan">
+              {plan.items.map((i) => (
+                <li key={i.id} className={`cp-plan-${i.status}`}>
+                  <span className="cp-plan-time">{at12(i.time)}</span>
+                  <div>
+                    <strong>{i.title}</strong>
+                    {(i.kind === "appointment" || i.kind === "visit") && <small>{i.kind === "visit" ? "Visit" : "Appointment"}</small>}
+                    {i.note && <small>{i.note}</small>}
+                  </div>
+                  {i.status === "now" && <span className="cp-tag">Now</span>}
+                  {i.status === "next" && <span className="cp-tag soft">Next</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {plan.upcoming.length > 0 && (
+            <>
+              <h3>Coming up</h3>
+              <ul className="cp-plan">
+                {plan.upcoming.map((u) => (
+                  <li key={u.id}>
+                    <span className="cp-plan-time">{dayLabel(u)}</span>
+                    <div><strong>{u.title}</strong><small>{at12(u.time)}</small></div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
       )}
 
@@ -119,10 +180,27 @@ export default function Companion() {
         </section>
       )}
 
+      {o.person && family.length > 0 && (
+        <section className="cp-card" aria-labelledby="cp-fam">
+          <h2 id="cp-fam">My people</h2>
+          <ul className="cp-people">
+            {family.map((f) => (
+              <li key={f.id}>
+                {f.hasPhoto
+                  ? <img src={`/api/companion/photo/${f.id}`} alt={`Photo of ${f.name}`} loading="lazy" />
+                  : <span className="cp-initial" aria-hidden="true">{f.name[0]}</span>}
+                <strong>{f.name}</strong>
+                <span>Your {f.relationship.toLowerCase()}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {(mapsHref || phoneHref) && (
         <section className="cp-actions" aria-label="Getting home">
           {mapsHref && <a className="cp-btn big" href={mapsHref} target="_blank" rel="noopener noreferrer">Take me home</a>}
-          {phoneHref && <a className="cp-btn big" href={phoneHref}>Call my caregiver</a>}
+          {phoneHref && <a className="cp-btn big" href={phoneHref}>{callLabel}</a>}
         </section>
       )}
 

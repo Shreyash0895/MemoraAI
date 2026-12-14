@@ -7,6 +7,7 @@ import { distanceMeters } from "./geo.js";
 import { hashKey } from "./device.js";
 import { getCompanionSettings } from "./companionStore.js";
 import { getCalmSummary } from "./calmStore.js";
+import { createRoutine, deleteRoutine, getDailyMessageInfo, listRoutines, setDailyMessage } from "./planStore.js";
 
 const STATUSES = ["new", "acknowledged", "resolved"];
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -32,7 +33,7 @@ const MED_SQL = `
 const ALERT_SQL = "SELECT id, type, severity, title, detail, status, created_at AS at FROM alerts";
 
 export const dashboardRouter = Router();
-dashboardRouter.use(["/dashboard", "/medicines", "/alerts", "/settings", "/demo"], requireAuth);
+dashboardRouter.use(["/dashboard", "/medicines", "/alerts", "/settings", "/demo", "/routines", "/plan"], requireAuth);
 
 // Everything the dashboard needs in one call (it polls this every few seconds)
 dashboardRouter.get("/dashboard", (req, res) => {
@@ -44,6 +45,8 @@ dashboardRouter.get("/dashboard", (req, res) => {
     outside: !!s.outside,
     companion: getCompanionSettings(uid),
     calm: getCalmSummary(uid),
+    routines: listRoutines(uid),
+    dailyMessage: getDailyMessageInfo(uid),
     lastRecognition: db
       .prepare(`SELECT person_id AS personId, name, relationship, created_at AS at, score
                 FROM recognitions WHERE user_id = ? AND status = 'match' ORDER BY created_at DESC, id DESC LIMIT 1`)
@@ -159,4 +162,15 @@ dashboardRouter.post("/demo/telemetry", (req, res) => {
 
 dashboardRouter.post("/demo/sos", (req, res) => {
   res.status(201).json({ ok: true, alertId: raiseSOS(req.user.id).id });
+});
+
+// ---- daily plan and the message for today ----
+dashboardRouter.post("/routines", (req, res) => res.status(201).json(createRoutine(req.user.id, req.body)));
+dashboardRouter.delete("/routines/:id", (req, res) => {
+  deleteRoutine(req.user.id, idOf(req));
+  res.json({ ok: true });
+});
+dashboardRouter.put("/plan/message", (req, res) => {
+  setDailyMessage(req.user.id, req.body?.message);
+  res.json({ ok: true });
 });
