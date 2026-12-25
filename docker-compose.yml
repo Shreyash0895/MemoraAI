@@ -10,6 +10,9 @@ services:
       COOKIE_SECURE: "false"   # set to "true" once the site is served over HTTPS
       FACE_URL: http://face:8000
       MATCH_THRESHOLD: ${MATCH_THRESHOLD:-0.45}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      NOTIFY_MIN_SEVERITY: ${NOTIFY_MIN_SEVERITY:-high}
     volumes:
       - memoraai-data:/data
     restart: unless-stopped
