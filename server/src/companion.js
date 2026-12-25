@@ -4,6 +4,7 @@ import { requireAuth } from "./auth.js";
 import { HttpError } from "./errors.js";
 import * as C from "./companionStore.js";
 import { finishCalm, offerCalm, startCalm } from "./calmStore.js";
+import { parseFall, raiseFall } from "./core.js";
 
 const COOKIE = "memora_companion";
 const cookieOptions = {
@@ -31,7 +32,8 @@ const pairLimiter = rateLimit({
 
 /** Separate from caregiver sign-in: this cookie only opens the patient screen's small set of routes. */
 function requireCompanion(req, res, next) {
-  const session = C.sessionFromToken(req.cookies[COOKIE]);
+  // the mobile app sends its token in a header; the website uses a cookie
+  const session = C.sessionFromToken(req.get("x-companion-token") || req.cookies[COOKIE]);
   if (!session) return res.status(401).json({ code: "unpaired", message: "This screen isn’t connected." });
   req.companion = session;
   next();
@@ -55,6 +57,7 @@ companionRouter.post("/calm/offer", requireAuth, (req, res) => res.json(offerCal
 // ---- patient screen ----
 companionRouter.post("/companion/pair", pairLimiter, (req, res) => {
   const { token } = C.redeemCode(req.body?.code, Date.now(), req.get("user-agent") ?? "");
+  if (req.get("x-client") === "mobile") return res.json({ ok: true, token }); // the app keeps this token itself
   res.cookie(COOKIE, token, cookieOptions);
   res.json({ ok: true });
 });
@@ -73,3 +76,8 @@ companionRouter.post("/companion/calm/start", requireCompanion, (req, res) =>
   res.status(201).json(startCalm(req.companion.userId, "patient")));
 companionRouter.post("/companion/calm/:id/outcome", requireCompanion, (req, res) =>
   res.json(finishCalm(req.companion.userId, idOf(req), req.body?.outcome)));
+
+// The patient's phone detected a fall (phone accelerometer) and the patient didn't cancel it
+companionRouter.post("/companion/fall", requireCompanion, (req, res) => {
+  res.status(201).json({ ok: true, ...raiseFall(req.companion.userId, { ...parseFall(req.body), source: "patient’s phone" }) });
+});

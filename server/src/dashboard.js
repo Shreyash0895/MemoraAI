@@ -7,6 +7,7 @@ import { distanceMeters } from "./geo.js";
 import { hashKey } from "./device.js";
 import { getCompanionSettings } from "./companionStore.js";
 import { getCalmSummary } from "./calmStore.js";
+import { notifySummary } from "./notify.js";
 import { createRoutine, deleteRoutine, getDailyMessageInfo, listRoutines, setDailyMessage } from "./planStore.js";
 
 const STATUSES = ["new", "acknowledged", "resolved"];
@@ -45,6 +46,7 @@ dashboardRouter.get("/dashboard", (req, res) => {
     outside: !!s.outside,
     companion: getCompanionSettings(uid),
     calm: getCalmSummary(uid),
+    notify: notifySummary(uid),
     routines: listRoutines(uid),
     dailyMessage: getDailyMessageInfo(uid),
     lastRecognition: db

@@ -10,6 +10,8 @@ import { startMonitor } from "./monitor.js";
 import { seedDemoData, seedDemoPeople } from "./seed.js";
 import { peopleRouter } from "./people.js";
 import { companionRouter } from "./companion.js";
+import { notifyRouter } from "./notifyRoutes.js";
+import { startTelegramPolling } from "./notify.js";
 import { HttpError } from "./errors.js";
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16) {
@@ -42,6 +44,7 @@ app.use("/api", dashboardRouter);
 app.use("/api", deviceRouter);
 app.use("/api", peopleRouter);
 app.use("/api", companionRouter);
+app.use("/api", notifyRouter);
 app.use("/api", (_req, res) => res.status(404).json({ code: "not-found", message: "Not found." }));
 
 app.use((err, _req, res, _next) => {
@@ -57,3 +60,4 @@ app.use((err, _req, res, _next) => {
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, () => console.log(`MemoraAI API listening on :${port}`));
 startMonitor();
+startTelegramPolling();

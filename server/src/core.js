@@ -5,6 +5,8 @@
  */
 import { db } from "./db.js";
 import { distanceMeters } from "./geo.js";
+import { HttpError } from "./errors.js";
+import { queueAlertNotification } from "./notify.js";
 
 export const DEFAULT_HOME = { lat: 18.5204, lng: 73.8567 }; // placeholder (Pune); caregivers set their own
 const MAX_LOCATIONS = 2000; // history kept per caregiver
@@ -22,7 +24,9 @@ export function createAlert(userId, { type, severity, title, detail }, at = Date
   const info = db
     .prepare("INSERT INTO alerts (user_id, type, severity, title, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)")
     .run(userId, type, severity, title, detail, at);
-  return { id: Number(info.lastInsertRowid), type, severity, title, detail, status: "new", at };
+  const alert = { id: Number(info.lastInsertRowid), type, severity, title, detail, status: "new", at };
+  queueAlertNotification(userId, alert); // tells family (Telegram and phone push) if it is serious enough
+  return alert;
 }
 
 export function getSettings(userId) {
@@ -76,4 +80,40 @@ export function raiseSOS(userId, detail = "The patient pressed the emergency but
   const alert = createAlert(userId, { type: "sos", severity: "critical", title: "SOS button pressed", detail });
   logActivity(userId, "warn", "SOS button pressed");
   return alert;
+}
+
+const FALL_COOLDOWN_MS = 2 * 60 * 1000;
+
+/** Checks the optional position and impact strength sent with a fall report. */
+export function parseFall(body) {
+  const out = {};
+  if (body?.lat !== undefined || body?.lng !== undefined) {
+    const lat = Number(body.lat), lng = Number(body.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
+      throw new HttpError(400, "Invalid coordinates.");
+    out.lat = lat; out.lng = lng;
+  }
+  if (body?.impactG !== undefined) {
+    const g = Number(body.impactG);
+    if (!Number.isFinite(g) || g < 0 || g > 30) throw new HttpError(400, "impactG must be a number from 0 to 30.");
+    out.impactG = g;
+  }
+  return out;
+}
+
+/**
+ * A fall was detected (by the badge, or by the patient's phone) and not cancelled by the wearer.
+ * Critical alert with the last known location; repeats within 2 minutes are ignored.
+ */
+export function raiseFall(userId, { lat, lng, impactG, source = "badge" } = {}, now = Date.now()) {
+  if (db.prepare("SELECT 1 FROM alerts WHERE user_id = ? AND type = 'fall' AND created_at >= ?").get(userId, now - FALL_COOLDOWN_MS))
+    return { repeat: true };
+  if (Number.isFinite(lat) && Number.isFinite(lng)) processTelemetry(userId, lat, lng); // saves where it happened
+  const strength = Number.isFinite(impactG) ? ` (impact about ${impactG.toFixed(1)} g)` : "";
+  const alert = createAlert(userId, {
+    type: "fall", severity: "critical", title: "Possible fall detected",
+    detail: `A possible fall was detected by the ${source}${strength}. Please check on them now.`,
+  }, now);
+  logActivity(userId, "warn", "Possible fall detected", now);
+  return { repeat: false, alertId: alert.id };
 }

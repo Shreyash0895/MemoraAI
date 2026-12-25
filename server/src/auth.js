@@ -3,9 +3,9 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import rateLimit from "express-rate-limit";
 import { db, publicUser } from "./db.js";
+import { COOKIE, tokenFrom } from "./authToken.js";
 
 const SECRET = process.env.JWT_SECRET;
-const COOKIE = "memora_session";
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 // Used to keep response time similar when the email doesn't exist.
@@ -23,6 +23,16 @@ const fail = (res, status, code, message) => res.status(status).json({ code, mes
 const startSession = (res, user) =>
   res.cookie(COOKIE, jwt.sign({ sub: user.id }, SECRET, { expiresIn: "7d" }), cookieOptions);
 
+// The mobile app sends "X-Client: mobile" and keeps the token itself (a cookie jar isn't reliable in a phone app).
+// The website never receives the token in its response body.
+const respondWithSession = (req, res, user, status = 200) => {
+  if (req.get("x-client") === "mobile") {
+    return res.status(status).json({ user, token: jwt.sign({ sub: user.id }, SECRET, { expiresIn: "30d" }) });
+  }
+  startSession(res, user);
+  res.status(status).json({ user });
+};
+
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
@@ -33,7 +43,7 @@ const limiter = rateLimit({
 
 export function requireAuth(req, res, next) {
   try {
-    const { sub } = jwt.verify(req.cookies[COOKIE], SECRET);
+    const { sub } = jwt.verify(tokenFrom(req), SECRET);
     const row = db.prepare("SELECT * FROM users WHERE id = ?").get(sub);
     if (!row) throw new Error("no user");
     req.user = publicUser(row);
@@ -66,8 +76,7 @@ authRouter.post("/register", limiter, async (req, res) => {
     .run(name, email, hash, patient);
   const user = publicUser(db.prepare("SELECT * FROM users WHERE id = ?").get(info.lastInsertRowid));
 
-  startSession(res, user);
-  res.status(201).json({ user });
+  respondWithSession(req, res, user, 201);
 });
 
 authRouter.post("/login", limiter, async (req, res) => {
@@ -79,8 +88,7 @@ authRouter.post("/login", limiter, async (req, res) => {
   if (!row || !ok) return fail(res, 401, "invalid-credentials", "The email or password is incorrect.");
 
   const user = publicUser(row);
-  startSession(res, user);
-  res.json({ user });
+  respondWithSession(req, res, user);
 });
 
 authRouter.post("/logout", (_req, res) => {

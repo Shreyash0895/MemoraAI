@@ -161,6 +161,28 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_routines_user ON routines(user_id);
 
+  -- Family alerts: one-time Telegram link codes, connected chats, and phone push tokens
+  CREATE TABLE IF NOT EXISTS telegram_links (
+    user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    code_hash  TEXT NOT NULL UNIQUE,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS telegram_chats (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    chat_id    TEXT NOT NULL,
+    name       TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (user_id, chat_id)
+  );
+  CREATE TABLE IF NOT EXISTS push_tokens (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token      TEXT NOT NULL UNIQUE,
+    platform   TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+
   CREATE INDEX IF NOT EXISTS idx_companion_user ON companion_sessions(user_id);
   CREATE INDEX IF NOT EXISTS idx_medicines_user ON medicines(user_id);
   CREATE INDEX IF NOT EXISTS idx_alerts_user    ON alerts(user_id, created_at DESC);

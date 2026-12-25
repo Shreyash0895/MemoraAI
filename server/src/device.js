@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import rateLimit from "express-rate-limit";
 import { db } from "./db.js";
 import express from "express";
-import { createAlert, getSettings, logActivity, processBattery, processTelemetry, raiseSOS } from "./core.js";
+import { createAlert, getSettings, logActivity, parseFall, processBattery, processTelemetry, raiseFall, raiseSOS } from "./core.js";
 import { identify, recordRecognition } from "./recognition.js";
 import { sniffImage } from "./peopleStore.js";
 import { HttpError } from "./errors.js";
@@ -62,6 +62,12 @@ deviceRouter.post("/device/telemetry", (req, res) => {
 deviceRouter.post("/device/sos", (req, res) => {
   const alert = raiseSOS(req.deviceUserId);
   res.status(201).json({ ok: true, alertId: alert.id });
+});
+
+// The badge felt an impact followed by stillness, and the wearer didn't cancel. Optional: { lat, lng, impactG }
+deviceRouter.post("/device/fall", (req, res) => {
+  const out = raiseFall(req.deviceUserId, { ...parseFall(req.body), source: "badge" });
+  res.status(201).json({ ok: true, ...out });
 });
 
 // { "recognized": true, "name": "Arjun", "relationship": "son" }  or  { "recognized": false }
