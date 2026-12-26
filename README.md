@@ -326,13 +326,6 @@ This needs Docker Compose 2.22 or newer (`docker compose version`). Changes to `
 | Blank page and "Failed to load module script ... MIME type text/html" | The frontend server is running in the wrong folder, or an old one is still using port 5173. Stop it (`lsof -ti :5173 \| xargs kill`), then run `npm run dev` from inside `frontend/` and open the exact address it prints |
 | Port 4000, 5173 or 8000 already in use | Stop the other program using it, or change the port mapping in `docker-compose.yml`. The frontend now refuses to start on another port, so you always know which one you are using |
 
-## Known limits and roadmap
-
-**Done:** accounts, dashboard, safe zone and alerts on the server, medicines, family and friends with face recognition, patient screen, calming assistance, Google Maps, badge API.
-
-
-
-**Good to know:** the face service needs about 40 MB of model files, downloaded when the image is built. Face matching quality depends on photo quality, so add several clear photos per person.
 
 ---
 
