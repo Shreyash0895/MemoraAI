@@ -16,5 +16,6 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.2",
     "vite": "^8.4.6"
+    
   }
 }
