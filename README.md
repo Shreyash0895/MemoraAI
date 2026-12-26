@@ -17,6 +17,10 @@ MemoraAI is a wearable badge plus a caregiver web app. The badge recognizes fami
 - [Alerts and monitoring](#alerts-and-monitoring)
 - [Patient screen](#patient-screen-companion-mode)
 - [Calming assistance](#calming-assistance)
+- [Family alerts](#family-alerts)
+- [Fall detection](#fall-detection)
+- [Badge firmware](#badge-firmware)
+- [Mobile app support](#mobile-app-support)
 - [Badge API](#badge-api)
 - [Project structure](#project-structure)
 - [Configuration](#configuration)
@@ -39,6 +43,8 @@ MemoraAI is a wearable badge plus a caregiver web app. The badge recognizes fami
 | Patient screen | A simple dashboard for the patient: date and time, what is next, my day, medicines, who is here, my people, a message from the caregiver, "Take me home", "Call", "I need help" |
 | Daily plan | The caregiver plans meals, walks, visits and appointments. They show on the patient screen and the badge can read them out |
 | Calming assistance | "I feel worried" button: guided breathing, loved ones, optional seated stretches. Tells the caregiver if they are still worried |
+| Family alerts | SOS, falls, leaving the safe zone and "still worried" are sent to family members' phones (Telegram, and app push later), with a map link |
+| Fall detection | The badge's motion sensor detects impact then stillness, gives a 15 second "I'm OK" window, then alerts with the last location |
 | Badge API | Location, battery, SOS, camera frames and the medicine schedule, with a per-badge key |
 | Storage | SQLite in a Docker volume. Data survives restarts |
 
@@ -163,6 +169,43 @@ The caregiver can also **offer a calming exercise remotely** from the Overview (
 - **Works offline.** The exercise opens at once and runs in the browser. Reporting how they feel is best effort. Sound can be switched off.
 - **A supportive tool, not treatment.** It does not replace a caregiver or medical care.
 
+## Family alerts
+
+Serious events (SOS, a possible fall, leaving the safe zone, still worried after calming exercises) are sent to family members even when the dashboard is closed. Each message names the patient, says what happened, and includes a **map link to the last known location**.
+
+**Set up Telegram alerts (5 minutes)**
+1. In Telegram, open **@BotFather**, send `/newbot`, and follow the steps. Copy the bot's **token** and **username**.
+2. Put them in `.env`: `TELEGRAM_BOT_TOKEN=...` and `TELEGRAM_BOT_USERNAME=...`
+3. Run `docker compose up -d`.
+4. In the dashboard open **Settings > Family alerts > Get a link to share**. A family member opens the link in Telegram and presses **Start**. Up to 5 people can connect, and you can remove anyone. **Send a test alert** checks it works.
+
+By default only **high** and **critical** alerts are sent. Set `NOTIFY_MIN_SEVERITY=medium` in `.env` to include missed medicines and unknown faces. A person who blocks the bot is removed automatically, and a Telegram outage never stops the alert from being created.
+
+## Fall detection
+
+The badge uses a **MPU6050** motion sensor and a simple threshold method:
+1. **Free-fall:** acceleration drops below 0.45 g for about 60 ms.
+2. **Impact:** within 1 second it spikes above 2.6 g.
+3. **Stillness:** for the next 2.5 seconds the reading stays near 1 g (at least 80% of the time). If the person keeps moving, it is ignored.
+4. **"I'm OK" window:** the LED blinks fast for 15 seconds. A short button press cancels. Holding the button for 2 seconds sends SOS at once.
+5. If nobody cancels, the badge calls `POST /api/device/fall` and the server raises a **critical** alert and messages family with the map link.
+
+Limits to state honestly in a report: thresholds depend on where the badge is worn and need tuning; sitting down hard can cause false alarms; GPS is weak indoors, so the location is the last known fix. To evaluate it, record test falls and everyday movements and report how many were detected and how many false alarms occurred.
+
+## Badge firmware
+
+`firmware/badge/badge.ino` is the Arduino sketch for the ESP32-CAM: face recognition, the SOS button, and fall detection. Edit the four lines marked `EDIT`, choose the board **AI Thinker ESP32-CAM**, and upload. Wiring (the motion sensor is optional):
+
+| Part | Connection |
+|---|---|
+| SOS button | IO13 and GND |
+| LED | IO2, through a 220 ohm resistor, to GND |
+| MPU6050 | 3V3, GND, SDA to IO15, SCL to IO14 |
+
+## Mobile app support
+
+The API accepts mobile logins for a React Native app. Send the header `X-Client: mobile` to `/api/auth/login` or `/api/auth/register` and the response includes a `token` (valid 30 days). Then call any endpoint with `Authorization: Bearer <token>`. The patient screen works the same way: `POST /api/companion/pair` with `X-Client: mobile` returns a token to send as `X-Companion-Token`. The website keeps using its secure cookie and never receives the token in the response body. Phones register for push alerts with `POST /api/push/register` (`{ "token": "ExponentPushToken[...]", "platform": "android" }`). A phone can also report a fall with `POST /api/companion/fall`.
+
 ## Badge API
 
 The badge sends requests to `http://<computer-ip>:4000/api/device/...` with the header `X-Device-Key: <key from Settings>`. Limit: 120 requests per minute per key.
@@ -171,6 +214,7 @@ The badge sends requests to `http://<computer-ip>:4000/api/device/...` with the 
 |---|---|---|
 | `POST /api/device/telemetry` | JSON `{ "lat", "lng", "battery" }` | Saves the position, checks the safe zone, records the battery |
 | `POST /api/device/sos` | none | Raises a critical SOS alert |
+| `POST /api/device/fall` | JSON `{ "lat", "lng", "impactG" }` (all optional) | A fall was detected and not cancelled. Critical alert with the last known location. Repeats within 2 minutes are ignored |
 | `POST /api/device/recognize` | raw JPEG or PNG bytes | Identifies the largest face. Returns `{ status, speech, person, score, logged }` |
 | `POST /api/device/face` | JSON `{ "recognized", "name", "relationship" }` | Logs a face the badge identified itself, or alerts on an unknown one |
 | `GET /api/device/schedule` | none | The medicine schedule and today's plan (`routines`), so the badge can speak reminders |
@@ -193,49 +237,7 @@ curl http://localhost:4000/api/device/schedule -H "X-Device-Key: $KEY"
 
 The default home location is a placeholder in Pune. Set the real one in Settings first, or the safe-zone check will compare against the wrong place.
 
-## Project structure
 
-```
-MemoraAI/
-├── docker-compose.yml          # api + face containers, SQLite volume
-├── docker-compose.watch.yml    # optional dev mode: no rebuild after code changes
-├── .env.example                # JWT_SECRET, SEED_DEMO, MATCH_THRESHOLD
-├── docs/images/                # diagrams used in this README (SVG, plus PNG copies)
-│
-├── frontend/                   # React + Vite web app (port 5173)
-│   ├── index.html, package.json, vite.config.js
-│   └── src/
-│       ├── App.jsx, main.jsx                 # routes and entry point
-│       ├── pages/                            # SignIn, Register, ResetPassword, Companion
-│       │   └── dashboard/                    # Overview, Alerts, Medicines, People, Location, Analytics, Settings
-│       ├── components/                       # forms, layout, components/dashboard/* (map, charts, person form...), components/companion/CalmFlow.jsx
-│       ├── context/                          # AuthContext (session), DataContext (dashboard data, refreshes every 4 s)
-│       ├── services/                         # api.js, authService.js, dashboardService.js
-│       ├── utils/                            # validators, formatting, image resizing, speech
-│       └── styles/                           # global.css, dashboard.css, companion.css
-│
-├── server/                     # Node.js + Express API with SQLite (port 4000)
-│   ├── Dockerfile, package.json
-│   └── src/
-│       ├── index.js            # starts the server, mounts routes, error handling
-│       ├── db.js               # tables and migrations
-│       ├── auth.js             # register, login, sessions
-│       ├── dashboard.js        # dashboard data, medicines, alerts, settings, demo simulator
-│       ├── device.js           # badge endpoints
-│       ├── core.js, geo.js     # safe-zone, battery and SOS rules, distance maths
-│       ├── monitor.js, time.js # every-minute jobs (missed medicines, photo checks), time zones
-│       ├── people.js, peopleStore.js        # family and friends, photos
-│       ├── recognition.js      # matching, cooldowns, spoken sentences
-│       ├── companion.js, companionStore.js  # patient screen pairing and data
-│       ├── calmStore.js        # calming sessions, escalation rules, breathing script
-│       ├── planStore.js        # daily plan, message for today
-│       └── seed.js, errors.js
-│
-└── face/                       # Python face service (port 8000)
-    ├── Dockerfile, requirements.txt
-    ├── app.py                  # photo in, face fingerprints out
-    └── selftest.py
-```
 
 ## Configuration
 
@@ -264,6 +266,7 @@ SQLite lives in the Docker volume `memoraai-data` (file `/data/memoraai.db` in t
 | `locations` | GPS history (latest 2000 points per caregiver) |
 | `activity` | The dashboard timeline |
 | `people`, `person_photos` | Family and friends, and up to 5 photos each with a face fingerprint |
+| `telegram_links`, `telegram_chats`, `push_tokens` | Family alert connections: one-time Telegram link codes, connected family chats, and registered phones |
 | `calm_sessions` | Each calming exercise: who started it, when, and how the patient felt afterwards |
 | `recognitions` | Every face the badge recognized or didn't, with score and time |
 | `companion_sessions`, `pair_codes` | Paired patient screens (hashed tokens) and short-lived pairing codes |
@@ -327,14 +330,7 @@ This needs Docker Compose 2.22 or newer (`docker compose version`). Changes to `
 
 **Done:** accounts, dashboard, safe zone and alerts on the server, medicines, family and friends with face recognition, patient screen, calming assistance, Google Maps, badge API.
 
-**Not built yet:**
 
-- [ ] Push, SMS or email notifications (so alerts reach the caregiver when the dashboard is closed)
-- [ ] Real analytics. The weekly charts on the Analytics page still use sample numbers. The data to compute them (medicine logs, recognitions, locations) is already stored
-- [ ] ESP32 firmware that calls the badge API. The demo controls simulate the badge for now
-- [ ] Automatic detection of distress (for example from voice phrases or a heart-rate sensor on the badge). Today calming starts from the patient, a caregiver offer, or a badge call
-- [ ] Password reset emails (the form validates but doesn't send anything)
-- [ ] Automated tests in the repository
 
 **Good to know:** the face service needs about 40 MB of model files, downloaded when the image is built. Face matching quality depends on photo quality, so add several clear photos per person.
 
